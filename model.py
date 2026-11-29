@@ -30,12 +30,12 @@ def indeks_pend(pend, rata):
 
 
 def pend_hist(H):
-    """Indeks mapel pendukung untuk data historis: kolom pend_kal bila ada, atau pendukung / rata_rata bila ada kolom rata_rata."""
+    """Indeks mapel pendukung untuk data historis: kolom pend_kal bila ada, atau pendukung / rata_rata bila ada kolom rata_rata; None bila keduanya tidak ada."""
     if "pend_kal" in H.columns:
         return H["pend_kal"]
     if "rata_rata" in H.columns:
         return pd.Series(indeks_pend(H["pendukung"], H["rata_rata"]), index=H.index)
-    raise KeyError("historis.csv perlu kolom 'pend_kal' (pendukung / rata-rata rapor) atau 'rata_rata'.")
+    return None       # historis.csv belum punya kolom pend_kal / rata_rata -> validasi historis dilewati
 
 
 def _x(ket_prodi, ket_kampus, cap=False):

@@ -30,6 +30,8 @@ def hitung(R):
         pr = m.prodi_batch(P, d, s.nilai_komposit, s.rata_rata, 0, rata=s.rata_rata)   # nilai mapel = rata-rata rapor -> indeks 1,0
         ada[a] = np.bincount(idx, weights=(pr >= ck).astype(float), minlength=len(ptns)) > 0
     h = R.hist.copy()
+    if m.pend_hist(h) is None:
+        raise SystemExit("data/historis.csv perlu kolom pend_kal atau rata_rata untuk menghitung batas PTN.")
     h["p"] = m.prob(m.logit(P, h.nilai, m.pend_hist(h), h.alumni_ptn, h.alumni_jur, h.keketatan_prodi, h.keketatan_kampus, (h.pilihan_ke == 2).astype(int)))
     h["y"] = (h.aktual == "YA").astype(int); h["real"] = (h.p >= ck).astype(int)
     g = h.groupby("ptn").agg(dipilih_2026=("y", "size"), lolos_2026=("y", "sum"), realistis_2026=("real", "sum"))

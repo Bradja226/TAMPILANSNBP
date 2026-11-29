@@ -519,27 +519,32 @@ with tab_model:
                 f"- {IKON[m.Z_RISIKO]} {m.Z_RISIKO} < {cut_k * 100:.1f}%")
 
     H = R.hist.copy()
-    z = m.logit(P, H["nilai"], m.pend_hist(H), H["alumni_ptn"], H["alumni_jur"], H["keketatan_prodi"],
-                H["keketatan_kampus"], (H["pilihan_ke"] == 2).astype(int))
-    H["peluang"] = m.prob(z)
-    H["zona"] = m.status(H["peluang"], cut_a, cut_k)
-    y = (H["aktual"] == "YA").astype(int)
-    st.markdown("### Validasi pada data historis")
-    v1, v2, v3, v4 = st.columns(4)
-    v1.metric("Jumlah data", len(H))
-    v2.metric("Lolos aktual", int(y.sum()))
-    v3.metric("ROC-AUC (dihitung ulang)", f"{m.auc(y, H['peluang']):.4f}")
-    v4.metric("Brier score", f"{np.mean((H['peluang'] - y) ** 2):.4f}")
-    g1, g2 = st.columns(2)
-    ct = pd.crosstab(H["zona"], H["aktual"]).reindex(list(m.ZONA)).fillna(0).astype(int)
-    g1.markdown("**Zona model vs hasil aktual**")
-    g1.dataframe(ct)
-    H["Hasil aktual"] = H["aktual"].map({"YA": "Lolos", "TIDAK": "Tidak lolos"})
-    H["Peluang model (%)"] = H["peluang"] * 100
-    g2.plotly_chart(px.box(H, x="Hasil aktual", y="Peluang model (%)", points="all",
-                           title="Sebaran peluang model").update_layout(height=320), key="g_box")
-    with st.expander("Lihat 198 data historis"):
-        st.dataframe(H.drop(columns=["logit_excel", "peluang_excel", "zona_excel", "Hasil aktual", "Peluang model (%)"]), hide_index=True)
+    PH = m.pend_hist(H)
+    if PH is None:
+        st.warning("Validasi data historis dilewati: file data/historis.csv belum punya kolom **pend_kal** (nilai pendukung ÷ "
+                   "rata-rata rapor) atau **rata_rata**. Tambahkan salah satunya agar validasi tampil. Perhitungan siswa tidak terpengaruh.")
+    else:
+        z = m.logit(P, H["nilai"], PH, H["alumni_ptn"], H["alumni_jur"], H["keketatan_prodi"],
+                    H["keketatan_kampus"], (H["pilihan_ke"] == 2).astype(int))
+        H["peluang"] = m.prob(z)
+        H["zona"] = m.status(H["peluang"], cut_a, cut_k)
+        y = (H["aktual"] == "YA").astype(int)
+        st.markdown("### Validasi pada data historis")
+        v1, v2, v3, v4 = st.columns(4)
+        v1.metric("Jumlah data", len(H))
+        v2.metric("Lolos aktual", int(y.sum()))
+        v3.metric("ROC-AUC (dihitung ulang)", f"{m.auc(y, H['peluang']):.4f}")
+        v4.metric("Brier score", f"{np.mean((H['peluang'] - y) ** 2):.4f}")
+        g1, g2 = st.columns(2)
+        ct = pd.crosstab(H["zona"], H["aktual"]).reindex(list(m.ZONA)).fillna(0).astype(int)
+        g1.markdown("**Zona model vs hasil aktual**")
+        g1.dataframe(ct)
+        H["Hasil aktual"] = H["aktual"].map({"YA": "Lolos", "TIDAK": "Tidak lolos"})
+        H["Peluang model (%)"] = H["peluang"] * 100
+        g2.plotly_chart(px.box(H, x="Hasil aktual", y="Peluang model (%)", points="all",
+                               title="Sebaran peluang model").update_layout(height=320), key="g_box")
+        with st.expander("Lihat 198 data historis"):
+            st.dataframe(H.drop(columns=["logit_excel", "peluang_excel", "zona_excel", "Hasil aktual", "Peluang model (%)"]), hide_index=True)
 
 
 # ================================================================== TAB 5 — DATABASE
