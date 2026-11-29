@@ -79,7 +79,7 @@ with st.sidebar:
         if cut_k > cut_a:
             st.error("Batas Kompetitif tidak boleh lebih besar dari Peluang baik.")
             cut_k = cut_a
-        st.caption("Bawaan: 30% dan 5% (hasil evaluasi data 2026). Di bawah batas Kompetitif = Sangat berisiko. "
+        st.caption("Bawaan: 25% dan 10% (hasil evaluasi data 2026). Di bawah batas Kompetitif = Sangat berisiko. "
                    "Perubahan di sini hanya berlaku selama sesi.")
     st.divider()
     (st.caption if STATUS_SIMPAN[0] else st.error)(STATUS_SIMPAN[1])
@@ -356,7 +356,7 @@ with tab_mas:
     except Exception as e:  # noqa: BLE001
         KET = {}
         st.error(f"⚠️ Gagal membaca keterangan tersimpan: {e}")
-    tb, per_ptn, elim, auto_ket = m.tambahkan_info_batas(R, tb, KET)
+    tb, per_ptn, elim, auto_ket = m.tambahkan_info_batas(R, tb, KET, pisah=True)
     terpetakan = tb[tb["Peluang P1"].notna()]
     k1, k2, k3, k4 = st.columns(4)
     k1.metric("Total siswa", len(tb))
@@ -400,7 +400,7 @@ with tab_mas:
     if sb != "Semua":
         v = v[v["Status Batas"] == sb]
 
-    tampil = v.copy()
+    tampil = v.drop(columns=["Keterangan"]).copy()      # gabungan otomatis+manual cukup di Excel & Tampilan
     for c in ("Peluang P1", "Peluang P2", "Peluang Min. 1 Lolos"):
         tampil[c] = tampil[c] * 100
     for c in ("Status P1", "Status P2"):
@@ -408,8 +408,9 @@ with tab_mas:
     ver = st.session_state.setdefault("ver_ket", 0)
     kunci_ed = hashlib.md5(",".join(map(str, tampil["No"])).encode()).hexdigest()[:8]
     ed = st.data_editor(tampil, hide_index=True, height=480, key=f"ed_ket_{ver}_{kunci_ed}",
-                        disabled=[c for c in tampil.columns if c != "Keterangan"], column_config={
-        "Keterangan": st.column_config.TextColumn(width="large", help="Bisa diketik langsung. Kosongkan sel untuk kembali ke isi otomatis."),
+                        disabled=[c for c in tampil.columns if c != "Catatan Manual"], column_config={
+        "Keterangan Otomatis": st.column_config.TextColumn(width="large", help="Dihitung otomatis (batas PTN, prodi sama). Tidak bisa diubah."),
+        "Catatan Manual": st.column_config.TextColumn(width="large", help="Ketik catatan Anda sendiri. Tersimpan permanen setelah klik Simpan; tidak menghapus keterangan otomatis."),
         "PTN Pilihan 1": st.column_config.TextColumn(width="large"), "Prodi Pilihan 1": st.column_config.TextColumn(width="large"), "PTN Pilihan 2": st.column_config.TextColumn(width="large"), "Prodi Pilihan 2": st.column_config.TextColumn(width="large"), "Nama Siswa": st.column_config.TextColumn(width="medium"), "Saran Strategi": st.column_config.TextColumn(width="large"),
         "Nilai Komposit": st.column_config.NumberColumn(format="%.2f"),
         "Nilai Pendukung P1": st.column_config.NumberColumn(format="%.2f"),
@@ -417,28 +418,29 @@ with tab_mas:
         "Peluang P1": st.column_config.NumberColumn("Peluang P1 (%)", format="%.1f"),
         "Peluang P2": st.column_config.NumberColumn("Peluang P2 (%)", format="%.1f"),
         "Peluang Min. 1 Lolos": st.column_config.NumberColumn("Peluang min. 1 lolos (%)", format="%.1f")})
-    st.caption("✍️ Kolom **Keterangan** bisa diketik langsung. Isi awalnya otomatis (info batas PTN); kosongkan sel untuk "
-               "kembali ke isi otomatis. Klik **Simpan keterangan** setelah selesai, **sebelum** mengganti filter.")
+    st.caption("✍️ **Keterangan Otomatis** (batas PTN, prodi sama) selalu dihitung ulang dan tidak bisa diubah. Isi **Catatan Manual** "
+               "sesuka Anda; klik **Simpan keterangan** setelah selesai, **sebelum** mengganti filter. Catatan tersimpan permanen dan "
+               "ditampilkan bersama keterangan otomatis (diawali 📝) di kolom Keterangan Excel & dashboard Tampilan.")
     if st.button("💾 Simpan keterangan", key="simpan_ket"):
         try:
-            asli_k = tampil.set_index("No")["Keterangan"]
-            baru_k = ed.set_index("No")["Keterangan"]
+            asli_k = tampil.set_index("No")["Catatan Manual"]
+            baru_k = ed.set_index("No")["Catatan Manual"]
             perubahan = {}
             for n_ in baru_k.index:
                 b_ = baru_k[n_].strip() if isinstance(baru_k[n_], str) else ""
-                a_ = asli_k[n_] if isinstance(asli_k[n_], str) else ""
+                a_ = asli_k[n_].strip() if isinstance(asli_k[n_], str) else ""
                 if b_ != a_:
-                    perubahan[int(n_)] = None if (b_ == "" or b_ == auto_ket.get(int(n_), "")) else b_
+                    perubahan[int(n_)] = b_ or None          # kosong = hapus catatan manual (keterangan otomatis tidak terpengaruh)
             if perubahan:
                 storage.perbarui_ket(perubahan)
                 st.session_state["ver_ket"] = ver + 1
-                st.toast(f"Keterangan {len(perubahan)} siswa tersimpan ✅")
+                st.toast(f"Catatan manual {len(perubahan)} siswa tersimpan ✅")
                 st.rerun()
             else:
                 st.toast("Tidak ada perubahan untuk disimpan.")
         except Exception as e:  # noqa: BLE001
             st.error(f"Gagal menyimpan keterangan: {e}")
-    tombol_xlsx("⬇️ Unduh Excel", v, "pemetaan_massal_snbp_2027.xlsx", "Pemetaan", FMT_MASSAL, key="x_mas")
+    tombol_xlsx("⬇️ Unduh Excel", v.drop(columns=["Keterangan Otomatis", "Catatan Manual"]), "pemetaan_massal_snbp_2027.xlsx", "Pemetaan", FMT_MASSAL, key="x_mas")
 
     with st.expander("📥 Impor pilihan banyak siswa sekaligus (CSV / Excel)"):
         st.markdown("Unduh templat, isi kolom PTN & Prodi (harus sama dengan nama di database), lalu unggah kembali. "
@@ -502,7 +504,7 @@ with tab_batas:
 with tab_model:
     P = R.params
     st.markdown("Model **regresi logistik (Bayesian MAP)** dikalibrasi pada data pemetaan SNBP 2026 SMAN 1 Ciampea.")
-    nama = {"intercept": "Intercept (konstanta)", "nilai": "Nilai komposit", "pendukung": "Mapel pendukung (0–100)",
+    nama = {"intercept": "Intercept (konstanta)", "nilai": "Nilai komposit", "pendukung": "Indeks mapel pendukung (÷ rata-rata rapor)",
             "alumni_ptn": "Alumni di PTN", "alumni_jur": "Alumni di jurusan",
             "keketatan_prodi": "Keketatan prodi (%)", "keketatan_kampus": "Keketatan kampus (%)",
             "pilihan_2": "Pilihan ke-2 (penalti)"}
@@ -517,7 +519,7 @@ with tab_model:
                 f"- {IKON[m.Z_RISIKO]} {m.Z_RISIKO} < {cut_k * 100:.1f}%")
 
     H = R.hist.copy()
-    z = m.logit(P, H["nilai"], H["pendukung"], H["alumni_ptn"], H["alumni_jur"], H["keketatan_prodi"],
+    z = m.logit(P, H["nilai"], m.pend_hist(H), H["alumni_ptn"], H["alumni_jur"], H["keketatan_prodi"],
                 H["keketatan_kampus"], (H["pilihan_ke"] == 2).astype(int))
     H["peluang"] = m.prob(z)
     H["zona"] = m.status(H["peluang"], cut_a, cut_k)

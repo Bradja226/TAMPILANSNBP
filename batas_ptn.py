@@ -27,10 +27,10 @@ def hitung(R):
     # siswa 2027 yang punya >=1 prodi realistis (peluang >= batas KOMPETITIF) di tiap PTN. Nilai mapel = rata-rata rapor (proksi).
     ada = np.zeros((len(R.siswa), len(ptns)), bool)
     for a, s in enumerate(R.siswa.itertuples()):
-        pr = m.prodi_batch(P, d, s.nilai_komposit, s.rata_rata, 0)
+        pr = m.prodi_batch(P, d, s.nilai_komposit, s.rata_rata, 0, rata=s.rata_rata)   # nilai mapel = rata-rata rapor -> indeks 1,0
         ada[a] = np.bincount(idx, weights=(pr >= ck).astype(float), minlength=len(ptns)) > 0
     h = R.hist.copy()
-    h["p"] = m.prob(m.logit(P, h.nilai, h.pendukung, h.alumni_ptn, h.alumni_jur, h.keketatan_prodi, h.keketatan_kampus, (h.pilihan_ke == 2).astype(int)))
+    h["p"] = m.prob(m.logit(P, h.nilai, m.pend_hist(h), h.alumni_ptn, h.alumni_jur, h.keketatan_prodi, h.keketatan_kampus, (h.pilihan_ke == 2).astype(int)))
     h["y"] = (h.aktual == "YA").astype(int); h["real"] = (h.p >= ck).astype(int)
     g = h.groupby("ptn").agg(dipilih_2026=("y", "size"), lolos_2026=("y", "sum"), realistis_2026=("real", "sum"))
     p = R.ptn.merge(g, left_on="ptn", right_index=True, how="left").fillna({"dipilih_2026": 0, "lolos_2026": 0, "realistis_2026": 0})
