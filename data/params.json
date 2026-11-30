@@ -1,14 +1,12 @@
 {
-  "intercept": -29.422634,
-  "nilai": 0.30519,
-  "pendukung": 0.218274,
-  "alumni_ptn": 0.007207,
-  "alumni_jur": 0.076843,
-  "keketatan_prodi": 0.031406,
-  "keketatan_kampus": 0.020495,
-  "pilihan_2": -0.935881,
-  "cut_aman": 0.3,
-  "cut_kompetitif": 0.05,
-  "cut_aman_excel": 0.15,
-  "cut_kompetitif_excel": 0.1122
+  "intercept": -29.209009,
+  "nilai": 0.312581,
+  "pendukung": 0.190279,
+  "alumni_ptn": 0.007790,
+  "alumni_jur": 0.126347,
+  "keketatan_prodi": 0.081283,
+  "keketatan_kampus": 0.108261,
+  "pilihan_2": -0.979954,
+  "cut_aman": 0.32,
+  "cut_kompetitif": 0.218
 }
