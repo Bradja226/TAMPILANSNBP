@@ -8,7 +8,7 @@ DATA = Path(__file__).parent / "data"
 
 FAKTOR = [  # (kunci parameter, label)
     ("nilai", "Nilai komposit"),
-    ("pendukung", "Indeks mapel pendukung (÷ rata-rata rapor)"),
+    ("pendukung", "Mapel pendukung"),
     ("alumni_ptn", "Alumni di PTN"),
     ("alumni_jur", "Alumni di jurusan"),
     ("keketatan_prodi", "Keketatan prodi (%)"),
@@ -19,23 +19,6 @@ FAKTOR = [  # (kunci parameter, label)
 
 def load_params() -> dict:
     return json.loads((DATA / "params.json").read_text())
-
-
-def indeks_pend(pend, rata):
-    """Indeks mapel pendukung = rata-rata nilai mapel pendukung / rata-rata rapor siswa (kolom rata_rata di siswa.csv).
-    Nilai inilah (bukan nilai mentah) yang dimasukkan ke model sebagai variabel 'pendukung'."""
-    pend = np.asarray(pend, dtype=float)
-    rata = np.asarray(rata, dtype=float)
-    return np.divide(pend, rata, out=np.zeros(np.broadcast(pend, rata).shape), where=rata > 0)
-
-
-def pend_hist(H):
-    """Indeks mapel pendukung untuk data historis: kolom pend_kal bila ada, atau pendukung / rata_rata bila ada kolom rata_rata; None bila keduanya tidak ada."""
-    if "pend_kal" in H.columns:
-        return H["pend_kal"]
-    if "rata_rata" in H.columns:
-        return pd.Series(indeks_pend(H["pendukung"], H["rata_rata"]), index=H.index)
-    return None       # historis.csv belum punya kolom pend_kal / rata_rata -> validasi historis dilewati
 
 
 def _x(ket_prodi, ket_kampus, cap=False):
@@ -155,11 +138,8 @@ def load_historis():
     return pd.read_csv(DATA / "historis.csv")
 
 
-def prodi_batch(p, df, nilai, pend, pilihan2, cap=False, rata=None):
-    """Hitung peluang untuk banyak prodi sekaligus (dipakai tab Rekomendasi).
-    pend = rata-rata nilai mapel pendukung MENTAH; rata = rata-rata rapor siswa. Model memakai pend / rata."""
-    if rata is not None:
-        pend = indeks_pend(pend, rata)
+def prodi_batch(p, df, nilai, pend, pilihan2, cap=False):
+    """Hitung peluang untuk banyak prodi sekaligus (dipakai tab Rekomendasi)."""
     z = logit(p, nilai, pend, df["alumni_ptn"], df["alumni_jur"], df["keketatan_prodi"],
               df["keketatan_kampus"], pilihan2, cap)
     return prob(z)
@@ -193,12 +173,11 @@ def evaluasi(ref, sis, ptn, prodi, nilai, pilihan2, cut_a, cut_k):
     row = ref.idx.get((ptn, prodi))
     if row is None:
         return None
-    idx = float(indeks_pend(nilai, sis["rata_rata"]))          # indeks = rata-rata pendukung / rata-rata rapor
-    args = (ref.params, sis["nilai_komposit"], idx, row["alumni_ptn"], row["alumni_jur"],
+    args = (ref.params, sis["nilai_komposit"], nilai, row["alumni_ptn"], row["alumni_jur"],
             row["keketatan_prodi"], row["keketatan_kampus"], pilihan2)
     z = float(logit(*args))
     pr = float(prob(z))
-    return {"row": row, "nilai": float(nilai), "indeks": idx, "z": z, "p": pr, "status": str(status(pr, cut_a, cut_k)),
+    return {"row": row, "nilai": float(nilai), "z": z, "p": pr, "status": str(status(pr, cut_a, cut_k)),
             "args": args}
 
 
@@ -211,8 +190,8 @@ def rekomendasi(ref, sis, acuan, nilai, cut_a, cut_k, sembunyikan_anomali=True):
     n_anomali = int((d["keketatan_prodi"] > 1).sum())
     if sembunyikan_anomali:
         d = d[d["keketatan_prodi"] <= 1]
-    d["p1"] = prodi_batch(ref.params, d, sis["nilai_komposit"], nilai, 0, rata=sis["rata_rata"])
-    d["p2"] = prodi_batch(ref.params, d, sis["nilai_komposit"], nilai, 1, rata=sis["rata_rata"])
+    d["p1"] = prodi_batch(ref.params, d, sis["nilai_komposit"], nilai, 0)
+    d["p2"] = prodi_batch(ref.params, d, sis["nilai_komposit"], nilai, 1)
     d["status1"] = status(d["p1"], cut_a, cut_k)
     d["status2"] = status(d["p2"], cut_a, cut_k)
     return d, n_anomali
