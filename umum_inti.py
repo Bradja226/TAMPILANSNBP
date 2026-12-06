@@ -45,11 +45,11 @@ def hitung(params, komposit, pend, alumni_ptn, alumni_jur, ket_prodi, ket_kampus
     return {"z": z, "p": p, "status": str(m.status(p, cut_a, cut_k)), "args": args}
 
 
-def rekomendasi_ptn(D, ptn, nilai_mapel, komposit, alm_ptn, cut_a, cut_k, kecuali=None, sembunyikan_anomali=True):
+def rekomendasi_ptn(D, ptn, nilai_mapel, komposit, alm_ptn, cut_a, cut_k, kecuali=None, sembunyikan_anomali=True, alm_jur=None):
     """Rekomendasi prodi di SATU PTN yang sama, dikelompokkan menurut mapel pendukung yang dimiliki siswa.
     Prodi ikut jika seluruh mapel pendukungnya dimiliki siswa. Kelompok = kombinasi mapel prodi itu
     (mis. Ekonomi / Matematika / Ekonomi + Matematika). Nilai pendukung = rata-rata nilai siswa pada mapel prodi itu.
-    Alumni jurusan prodi lain tidak diketahui, jadi dihitung 0 (konservatif)."""
+    Alumni jurusan prodi lain tidak diketahui (0) kecuali diisi lewat alm_jur {label prodi: jumlah}; dikalikan FAKTOR_ALUMNI."""
     P = D["params"]
     milik = {k: float(v) for k, v in nilai_mapel.items() if v is not None and not pd.isna(v) and float(v) > 0}
     d = D["prodi"]
@@ -63,7 +63,8 @@ def rekomendasi_ptn(D, ptn, nilai_mapel, komposit, alm_ptn, cut_a, cut_k, kecual
         return d
     d["pend"] = d["mapel_list"].apply(lambda L: float(np.mean([milik[x] for x in L])))
     d["alumni_ptn"] = float(alm_ptn) * FAKTOR_ALUMNI
-    d["alumni_jur"] = 0.0
+    d["alumni_input"] = d["prodi"].map(alm_jur or {}).fillna(0.0).astype(float)
+    d["alumni_jur"] = d["alumni_input"] * FAKTOR_ALUMNI
     d["p1"] = m.prodi_batch(P, d, komposit, d["pend"].to_numpy(), 0)
     d["p2"] = m.prodi_batch(P, d, komposit, d["pend"].to_numpy(), 1)
     d["zona1"] = [str(x) for x in m.status(d["p1"], cut_a, cut_k)]
@@ -212,3 +213,43 @@ def evaluasi_pilihan(D, pil, komposit, cut_a, cut_k):
     a = hitung(D["params"], komposit, pend, pil["a"], pil["b"], row["keketatan_prodi"], row["keketatan_kampus"], 0, cut_a, cut_k)
     b = hitung(D["params"], komposit, pend, pil["a"], pil["b"], row["keketatan_prodi"], row["keketatan_kampus"], 1, cut_a, cut_k)
     return {"pend": pend, "row": row, "p1": a["p"], "z1": a["status"], "p2": b["p"], "z2": b["status"]}
+
+
+def tampil_rekomendasi(D, ptn, nilai_mapel, komposit, alm_ptn, cut_a, cut_k, kecuali, kunci, filt, topn):
+    """Tabel rekomendasi per kelompok mapel. Kolom 'Alumni prodi ini' bisa diisi; peluang dihitung ulang
+    (jumlah yang diisi dikalikan FAKTOR_ALUMNI dalam model). Mengembalikan tabel hasil (untuk unduhan) atau None."""
+    kunci_s = f"alj_{kunci}"
+    alj = st.session_state.setdefault(kunci_s, {})
+    rek = rekomendasi_ptn(D, ptn, nilai_mapel, komposit, alm_ptn, cut_a, cut_k, kecuali=kecuali, alm_jur=alj)
+    if rek.empty:
+        st.info("Tidak ada prodi lain di PTN ini yang cocok dengan mapel pendukungnya.")
+        return None
+    if filt == m.FILTER_BAIK:
+        rek = rek[rek["zona1"] == m.Z_BAIK]
+    elif filt == m.FILTER_BAIK_KOMP:
+        rek = rek[rek["zona1"].isin([m.Z_BAIK, m.Z_KOMP])]
+    if rek.empty:
+        st.info("Belum ada rekomendasi pada filter ini. Pilih 'Semua' untuk melihat seluruh prodi.")
+        return None
+    st.caption(f"Isi kolom **Alumni prodi ini** bila kamu tahu jumlah alumni sekolah yang lolos ke prodi tersebut tahun lalu. "
+               f"Peluang dihitung ulang (jumlah alumni dikalikan {FAKTOR_ALUMNI} dalam model). Kosong = 0.")
+    t = rek.assign(p1=rek["p1"] * 100, p2=rek["p2"] * 100, keketatan_prodi=rek["keketatan_prodi"] * 100)
+    kol = {"prodi": "Prodi", "jenjang": "Jenjang", "alumni_input": "Alumni prodi ini", "pend": "Rata-rata pendukung",
+           "keketatan_prodi": "Keketatan prodi (%)", "p1": "Peluang sbg Pilihan 1 (%)", "zona1": "Zona P1",
+           "p2": "Peluang sbg Pilihan 2 (%)", "zona2": "Zona P2"}
+    cfg = {c: st.column_config.NumberColumn(format="%.2f") for c in
+           ("Rata-rata pendukung", "Keketatan prodi (%)", "Peluang sbg Pilihan 1 (%)", "Peluang sbg Pilihan 2 (%)")}
+    cfg["Alumni prodi ini"] = st.column_config.NumberColumn(min_value=0, max_value=1000, step=1, format="%d")
+    baru = {}
+    for i, (kel, grup) in enumerate(t.groupby("kelompok", sort=False)):
+        g = grup.head(int(topn))
+        with st.expander(f"{kel} ({len(g)} prodi)", expanded=True):
+            ed = st.data_editor(g[list(kol)].rename(columns=kol), hide_index=True, use_container_width=True,
+                                column_config=cfg, key=f"ed_{kunci}_{i}", disabled=[v for v in kol.values() if v != "Alumni prodi ini"])
+            for prodi, n in zip(g["prodi"], ed["Alumni prodi ini"]):
+                baru[prodi] = 0.0 if pd.isna(n) else float(n)
+    perubahan = {k: v for k, v in baru.items() if abs(v - alj.get(k, 0.0)) > 1e-9}
+    if perubahan:
+        alj.update(perubahan)
+        st.rerun()
+    return t[["kelompok"] + list(kol)].rename(columns={**kol, "kelompok": "Kelompok"})

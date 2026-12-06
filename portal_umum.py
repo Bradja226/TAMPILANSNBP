@@ -4,7 +4,7 @@ import pandas as pd
 import streamlit as st
 
 import model as m
-from umum_inti import SARAN_ZONA, WARNA, baca_token, evaluasi_pilihan, muat, pct, rekomendasi_ptn
+from umum_inti import baca_token, evaluasi_pilihan, muat, tampil_rekomendasi
 
 
 def tampil_portal(token):
@@ -46,25 +46,8 @@ def tampil_portal(token):
     else:
         st.caption("Mapel pendukung: " + ", ".join(f"{k} ({v:g})" for k, v in p["m"].items() if v > 0))
         filt = st.radio("Tampilkan", [m.FILTER_BAIK_KOMP, m.FILTER_BAIK, m.FILTER_SEMUA], horizontal=True)
-        rek = rekomendasi_ptn(D, p["t"], p["m"], komposit, p["a"], cut_a, cut_k, kecuali=f"{p['p']} ({p['j']})")
-        if rek.empty:
-            st.info("Tidak ada prodi lain di PTN ini yang cocok dengan mapel pendukungmu.")
-        else:
-            if filt == m.FILTER_BAIK:
-                rek = rek[rek["zona1"] == m.Z_BAIK]
-            elif filt == m.FILTER_BAIK_KOMP:
-                rek = rek[rek["zona1"].isin([m.Z_BAIK, m.Z_KOMP])]
-            if rek.empty:
-                st.info("Belum ada rekomendasi pada filter ini. Pilih 'Semua' untuk melihat seluruh prodi.")
-            kol = {"prodi": "Prodi", "jenjang": "Jenjang", "keketatan_prodi": "Keketatan prodi (%)",
-                   "p1": "Peluang Pilihan 1 (%)", "zona1": "Zona P1", "p2": "Peluang Pilihan 2 (%)", "zona2": "Zona P2"}
-            t = rek.assign(p1=rek["p1"] * 100, p2=rek["p2"] * 100, keketatan_prodi=rek["keketatan_prodi"] * 100)
-            fmt = {c: st.column_config.NumberColumn(format="%.2f") for c in
-                   ("Keketatan prodi (%)", "Peluang Pilihan 1 (%)", "Peluang Pilihan 2 (%)")}
-            for kel, grup in t.groupby("kelompok", sort=False):
-                with st.expander(f"{kel} ({len(grup)} prodi)", expanded=True):
-                    st.dataframe(grup.head(15)[list(kol)].rename(columns=kol), hide_index=True,
-                                 use_container_width=True, column_config=fmt)
+        tampil_rekomendasi(D, p["t"], p["m"], komposit, p["a"], cut_a, cut_k, f"{p['p']} ({p['j']})",
+                           f"portal_{pilih}", filt, 15)
 
     with st.expander("Cara membaca tabel"):
         st.markdown("- **Peluang Pilihan 1**: peluang lolos jika prodi itu kamu taruh di Pilihan 1.\n"
