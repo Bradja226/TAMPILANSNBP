@@ -9,6 +9,12 @@ import storage
 import tautan
 from exportxl import tombol_xlsx
 
+# Tautan pribadi pendaftar Umum (?u=...) ditangani halaman terpisah; tautan siswa SMANIC (?k=...) tetap seperti biasa.
+if st.query_params.get("u"):
+    from portal_umum import tampil_portal
+    tampil_portal(st.query_params.get("u"))
+    st.stop()
+
 st.set_page_config(page_title="Rekomendasi Prodi SNBP", page_icon="🎓", layout="wide", initial_sidebar_state="collapsed")
 st.markdown("<style>.block-container{padding-top:2rem;max-width:1200px;}</style>", unsafe_allow_html=True)
 IKON = {m.Z_BAIK: "🟢", m.Z_KOMP: "🟡", m.Z_RISIKO: "🔴", "": ""}
