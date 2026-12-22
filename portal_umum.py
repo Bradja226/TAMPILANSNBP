@@ -36,7 +36,7 @@ def tampil_portal(token):
     st.dataframe(pd.DataFrame(rows), hide_index=True, use_container_width=True,
                  column_config={"Peluang": st.column_config.NumberColumn("Peluang (%)", format="%.2f")})
 
-    st.subheader("Rekomendasi prodi di PTN yang sama")
+    st.subheader("Rekomendasi prodi di seluruh PTN")
     st.caption("Dikelompokkan menurut mapel pendukung yang kamu miliki: tiap mapel sendiri, lalu gabungannya.")
     pilih = st.selectbox("Lihat rekomendasi untuk", range(len(pils)),
                          format_func=lambda i: f"Pilihan {pils[i]['u']}: {pils[i]['p']} - {pils[i]['t']}")
@@ -47,7 +47,7 @@ def tampil_portal(token):
         st.caption("Mapel pendukung: " + ", ".join(f"{k} ({v:g})" for k, v in p["m"].items() if v > 0))
         filt = st.radio("Tampilkan", [m.FILTER_BAIK_KOMP, m.FILTER_BAIK, m.FILTER_SEMUA], horizontal=True)
         tampil_rekomendasi(D, p["t"], p["m"], komposit, p["a"], cut_a, cut_k, f"{p['p']} ({p['j']})",
-                           f"portal_{pilih}", filt, 15)
+                           f"portal_{pilih}", filt)
 
     with st.expander("Cara membaca tabel"):
         st.markdown("- **Peluang Pilihan 1**: peluang lolos jika prodi itu kamu taruh di Pilihan 1.\n"
