@@ -8,6 +8,7 @@ import batas_ui
 import storage
 import tautan
 from exportxl import tombol_xlsx
+from rek_kelompok import LAIN, kelompokkan
 
 # Tautan pribadi pendaftar Umum (?u=...) ditangani halaman terpisah; tautan siswa SMANIC (?k=...) tetap seperti biasa.
 if st.query_params.get("u"):
@@ -86,7 +87,7 @@ with tab_rekom:
         acuan = _lst(rec["mapel"])
         d, _ = m.rekomendasi(R, SIS, acuan, rec["nilai"], CUT_A, CUT_K, bool(rec["sembunyi"]))
         d = m.saring_rek(d, rec["sumber"], rec["status_filter"], _lst(rec["jenjang"]), _lst(rec["provinsi"]),
-                         _lst(rec["ptn"]), rec["cari"]).head(rec["batas"])
+                         _lst(rec["ptn"]), rec["cari"])
         st.caption(f"Mapel pendukung: **{', '.join(acuan) or '-'}** · nilai pendukung {rec['nilai']:.1f} · "
                    f"diurutkan menurut peluang sebagai **{rec['sumber']}** · filter: {m.nama_filter(rec['status_filter'])}")
         if rec["catatan"]:
@@ -96,20 +97,36 @@ with tab_rekom:
             d = d[d["prodi"].str.contains(cari, case=False, na=False, regex=False)
                   | d["ptn"].str.contains(cari, case=False, na=False, regex=False)
                   | d["jenis_mapel"].fillna("").str.contains(cari, case=False, na=False, regex=False)]
-        out = pd.DataFrame({
-            "Nama PTN": d["ptn"], "Program Studi": d["prodi"], "Jenjang": d["jenjang"],
-            "Mapel Pendukung": d["jenis_mapel"].fillna("-"), "Daya Tampung 2026": d["dt_2026"],
-            "Peluang P1 (%)": d["p1"] * 100, "Status P1": d["status1"].map(lambda s: f"{IKON[s]} {s}"),
-            "Peluang P2 (%)": d["p2"] * 100, "Status P2": d["status2"].map(lambda s: f"{IKON[s]} {s}"),
-            "Provinsi": d["provinsi"]})
-        st.caption(f"{len(out)} prodi ditampilkan.")
-        st.dataframe(out, hide_index=True, height=min(560, 40 + 36 * max(len(out), 3)), column_config={
-            "Nama PTN": st.column_config.TextColumn(width="large"), "Program Studi": st.column_config.TextColumn(width="large"),
-            "Mapel Pendukung": st.column_config.TextColumn(width="medium"),
-            "Daya Tampung 2026": st.column_config.NumberColumn(format="%d"),
-            "Peluang P1 (%)": st.column_config.NumberColumn(format="%.1f"),
-            "Peluang P2 (%)": st.column_config.NumberColumn(format="%.1f")})
-        out_x = out.assign(**{"Status P1": d["status1"].values, "Status P2": d["status2"].values})
+        kel = kelompokkan(d, acuan)
+        if not kel:
+            st.info("Tidak ada prodi yang cocok.")
+            return
+
+        def buat_out(x):
+            return pd.DataFrame({
+                "Nama PTN": x["ptn"], "Program Studi": x["prodi"], "Jenjang": x["jenjang"],
+                "Mapel Pendukung": x["jenis_mapel"].fillna("-"), "Daya Tampung 2026": x["dt_2026"],
+                "Peluang P1 (%)": x["p1"] * 100, "Status P1": x["status1"].map(lambda s: f"{IKON[s]} {s}"),
+                "Peluang P2 (%)": x["p2"] * 100, "Status P2": x["status2"].map(lambda s: f"{IKON[s]} {s}"),
+                "Provinsi": x["provinsi"]})
+
+        cfg = {"Nama PTN": st.column_config.TextColumn(width="large"), "Program Studi": st.column_config.TextColumn(width="large"),
+               "Mapel Pendukung": st.column_config.TextColumn(width="medium"),
+               "Daya Tampung 2026": st.column_config.NumberColumn(format="%d"),
+               "Peluang P1 (%)": st.column_config.NumberColumn(format="%.1f"),
+               "Peluang P2 (%)": st.column_config.NumberColumn(format="%.1f")}
+        st.caption(f"{sum(len(g) for _, g in kel)} prodi, dikelompokkan menurut mapel pendukung. "
+                   f"'{LAIN}' berisi prodi yang memuat mapelmu tetapi juga mapel lain.")
+        tabs = st.tabs([f"{lbl} ({min(len(g), rec['batas'])})" for lbl, g in kel])
+        semua_x = []
+        for tab, (lbl, g) in zip(tabs, kel):
+            g = g.head(rec["batas"])
+            out = buat_out(g)
+            semua_x.append(out.assign(**{"Kelompok": lbl, "Status P1": g["status1"].values, "Status P2": g["status2"].values}))
+            with tab:
+                st.dataframe(out, hide_index=True, height=min(560, 40 + 36 * max(len(out), 3)), column_config=cfg)
+        out_x = pd.concat(semua_x, ignore_index=True)
+        out_x = out_x[["Kelompok"] + [c for c in out_x.columns if c != "Kelompok"]]
         tombol_xlsx("⬇️ Unduh daftar ini (Excel)", out_x, f"rekomendasi_{rec['id']}.xlsx", "Rekomendasi",
                     {"Peluang P1 (%)": "0.0", "Peluang P2 (%)": "0.0", "Daya Tampung 2026": "0"}, key=f"x_{rec['id']}")
 
