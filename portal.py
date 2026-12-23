@@ -8,7 +8,7 @@ import batas_ui
 import storage
 import tautan
 from exportxl import tombol_xlsx
-from rek_kelompok import LAIN, kelompokkan
+from rek_kelompok import LAIN, baca_mapel, kelompokkan, rekomendasi_per_mapel
 
 # Tautan pribadi pendaftar Umum (?u=...) ditangani halaman terpisah; tautan siswa SMANIC (?k=...) tetap seperti biasa.
 if st.query_params.get("u"):
@@ -84,11 +84,12 @@ with tab_rekom:
 
 
     def tampil_daftar(rec):
-        acuan = _lst(rec["mapel"])
-        d, _ = m.rekomendasi(R, SIS, acuan, rec["nilai"], CUT_A, CUT_K, bool(rec["sembunyi"]))
+        nilai_map = baca_mapel(rec["mapel"], rec["nilai"])   # {mapel: nilai}; daftar lama: satu nilai untuk semua
+        acuan = list(nilai_map)
+        d, _ = rekomendasi_per_mapel(m, R, SIS, nilai_map, CUT_A, CUT_K, bool(rec["sembunyi"]))
         d = m.saring_rek(d, rec["sumber"], rec["status_filter"], _lst(rec["jenjang"]), _lst(rec["provinsi"]),
                          _lst(rec["ptn"]), rec["cari"])
-        st.caption(f"Mapel pendukung: **{', '.join(acuan) or '-'}** · nilai pendukung {rec['nilai']:.1f} · "
+        st.caption("Mapel pendukung: **" + (", ".join(f"{k} {v:g}" for k, v in nilai_map.items()) or "-") + "** · "
                    f"diurutkan menurut peluang sebagai **{rec['sumber']}** · filter: {m.nama_filter(rec['status_filter'])}")
         if rec["catatan"]:
             st.info(rec["catatan"])
@@ -105,13 +106,14 @@ with tab_rekom:
         def buat_out(x):
             return pd.DataFrame({
                 "Nama PTN": x["ptn"], "Program Studi": x["prodi"], "Jenjang": x["jenjang"],
-                "Mapel Pendukung": x["jenis_mapel"].fillna("-"), "Daya Tampung 2026": x["dt_2026"],
+                "Mapel Pendukung": x["jenis_mapel"].fillna("-"), "Nilai Pendukung": x["pend"], "Daya Tampung 2026": x["dt_2026"],
                 "Peluang P1 (%)": x["p1"] * 100, "Status P1": x["status1"].map(lambda s: f"{IKON[s]} {s}"),
                 "Peluang P2 (%)": x["p2"] * 100, "Status P2": x["status2"].map(lambda s: f"{IKON[s]} {s}"),
                 "Provinsi": x["provinsi"]})
 
         cfg = {"Nama PTN": st.column_config.TextColumn(width="large"), "Program Studi": st.column_config.TextColumn(width="large"),
                "Mapel Pendukung": st.column_config.TextColumn(width="medium"),
+               "Nilai Pendukung": st.column_config.NumberColumn(format="%.2f"),
                "Daya Tampung 2026": st.column_config.NumberColumn(format="%d"),
                "Peluang P1 (%)": st.column_config.NumberColumn(format="%.1f"),
                "Peluang P2 (%)": st.column_config.NumberColumn(format="%.1f")}
