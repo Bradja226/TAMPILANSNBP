@@ -89,7 +89,7 @@ with tab_rekom:
         d, _ = rekomendasi_per_mapel(m, R, SIS, nilai_map, CUT_A, CUT_K, bool(rec["sembunyi"]))
         d = m.saring_rek(d, rec["sumber"], rec["status_filter"], _lst(rec["jenjang"]), _lst(rec["provinsi"]),
                          _lst(rec["ptn"]), rec["cari"])
-        st.caption("Mapel pendukung: **" + (", ".join(f"{k} {v:g}" for k, v in nilai_map.items()) or "-") + "** · "
+        st.caption("Mapel pendukung: **" + (", ".join(f"{k} {'-' if v is None else format(v, 'g')}" for k, v in nilai_map.items()) or "-") + "** · "
                    f"diurutkan menurut peluang sebagai **{rec['sumber']}** · filter: {m.nama_filter(rec['status_filter'])}")
         if rec["catatan"]:
             st.info(rec["catatan"])
